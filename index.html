@@ -1,0 +1,1442 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>RNN Next Word Predictor | Kavya Kuddigana</title>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet"/>
+<style>
+:root{
+  --g1:#4285F4;--g2:#EA4335;--g3:#FBBC05;--g4:#34A853;
+  --bg:#0a0a0f;--surface:#13131a;--card:#1a1a26;--border:#2a2a3a;
+  --text:#f0f0f8;--sub:#8888aa;--glow:rgba(66,133,244,0.3);
+  --font:'Outfit',sans-serif;--mono:'JetBrains Mono',monospace;
+}
+*{margin:0;padding:0;box-sizing:border-box;}
+html{scroll-behavior:smooth;}
+body{font-family:var(--font);background:var(--bg);color:var(--text);min-height:100vh;overflow-x:hidden;}
+
+/* ── ANIMATED BG ── */
+body::before{
+  content:'';position:fixed;inset:0;
+  background:radial-gradient(ellipse 80% 50% at 20% 20%,rgba(66,133,244,0.08) 0%,transparent 60%),
+             radial-gradient(ellipse 60% 40% at 80% 80%,rgba(52,168,83,0.06) 0%,transparent 60%),
+             radial-gradient(ellipse 50% 60% at 50% 50%,rgba(251,188,5,0.04) 0%,transparent 70%);
+  pointer-events:none;z-index:0;
+}
+
+/* ── NAV ── */
+nav{
+  position:sticky;top:0;z-index:100;
+  background:rgba(10,10,15,0.85);backdrop-filter:blur(20px);
+  border-bottom:1px solid var(--border);
+  display:flex;align-items:center;justify-content:space-between;
+  padding:14px 28px;
+}
+.nav-logo{
+  font-size:20px;font-weight:800;letter-spacing:-0.5px;
+  display:flex;align-items:center;gap:10px;
+}
+.logo-icon{
+  width:34px;height:34px;border-radius:10px;
+  background:linear-gradient(135deg,var(--g1),var(--g4));
+  display:flex;align-items:center;justify-content:center;
+  font-size:16px;box-shadow:0 0 16px rgba(66,133,244,0.4);
+}
+.logo-text span:nth-child(1){color:var(--g1)}
+.logo-text span:nth-child(2){color:var(--g2)}
+.logo-text span:nth-child(3){color:var(--g3)}
+.logo-text span:nth-child(4){color:var(--g1)}
+.logo-text span:nth-child(5){color:var(--g4)}
+.nav-tabs{display:flex;gap:4px;}
+.nav-tab{
+  background:none;border:none;cursor:pointer;
+  color:var(--sub);font-size:13px;font-weight:500;
+  padding:7px 16px;border-radius:8px;transition:all .2s;
+  font-family:var(--font);
+}
+.nav-tab.active,.nav-tab:hover{color:var(--text);background:var(--card);}
+.nav-tab.active{color:var(--g1);}
+.nav-badge{
+  font-size:11px;padding:5px 12px;border-radius:20px;
+  background:linear-gradient(135deg,rgba(66,133,244,0.2),rgba(52,168,83,0.2));
+  border:1px solid rgba(66,133,244,0.3);color:#89b4fa;font-weight:600;
+}
+
+/* ── PAGES ── */
+.page{display:none;position:relative;z-index:1;}
+.page.active{display:block;}
+
+/* ══════════════════════════════════════════
+   PAGE 1 — LIVE PREDICTOR
+══════════════════════════════════════════ */
+.hero{
+  text-align:center;padding:60px 20px 40px;
+  animation:fadeUp .6s ease both;
+}
+@keyframes fadeUp{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:translateY(0)}}
+
+.hero-badge{
+  display:inline-flex;align-items:center;gap:8px;
+  background:rgba(66,133,244,0.12);border:1px solid rgba(66,133,244,0.3);
+  border-radius:20px;padding:6px 16px;font-size:12px;color:#89b4fa;
+  font-weight:600;margin-bottom:24px;letter-spacing:0.3px;
+}
+.pulse{width:8px;height:8px;border-radius:50%;background:#34A853;
+  animation:pulse 1.5s infinite;}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(52,168,83,0.4)}50%{box-shadow:0 0 0 6px rgba(52,168,83,0)}}
+
+.big-logo{
+  font-size:clamp(52px,10vw,88px);font-weight:900;letter-spacing:-3px;
+  line-height:1;margin-bottom:12px;
+  filter:drop-shadow(0 0 40px rgba(66,133,244,0.3));
+}
+.big-logo span:nth-child(1){color:var(--g1)}
+.big-logo span:nth-child(2){color:var(--g2)}
+.big-logo span:nth-child(3){color:var(--g3)}
+.big-logo span:nth-child(4){color:var(--g1)}
+.big-logo span:nth-child(5){color:var(--g4)}
+.big-logo span:nth-child(6){color:var(--g2)}
+
+.hero-subtitle{
+  font-size:15px;color:var(--sub);margin-bottom:8px;
+}
+.hero-desc{
+  font-size:13px;color:#555577;margin-bottom:36px;
+}
+
+/* ── SEARCH WIDGET ── */
+.search-wrap{max-width:680px;margin:0 auto;position:relative;}
+
+.search-outer{
+  position:relative;
+  background:linear-gradient(135deg,var(--g1),var(--g4),var(--g2),var(--g3));
+  border-radius:28px;padding:2px;
+  box-shadow:0 0 40px rgba(66,133,244,0.25);
+  transition:box-shadow .3s;
+}
+.search-outer:focus-within{box-shadow:0 0 60px rgba(66,133,244,0.45);}
+
+.search-inner{
+  background:var(--surface);border-radius:26px;
+  display:flex;align-items:center;padding:14px 20px;gap:12px;
+}
+.s-icon{font-size:20px;flex-shrink:0;color:var(--sub);}
+#mainInput{
+  flex:1;background:none;border:none;outline:none;
+  font-size:17px;color:var(--text);font-family:var(--font);
+  caret-color:var(--g1);
+}
+#mainInput::placeholder{color:#44445a;}
+.s-clear{
+  background:none;border:none;cursor:pointer;
+  color:var(--sub);font-size:16px;display:none;
+  transition:color .2s;padding:4px;
+}
+.s-clear:hover{color:var(--text);}
+.s-mic{
+  background:none;border:none;cursor:pointer;
+  font-size:18px;padding:4px;transition:transform .2s;
+}
+.s-mic:hover{transform:scale(1.15);}
+
+/* rainbow loading bar */
+.rainbow-bar{
+  height:3px;border-radius:3px 3px 0 0;
+  background:linear-gradient(90deg,var(--g1),var(--g2),var(--g3),var(--g4),var(--g1));
+  background-size:200%;animation:rainbow 1s linear infinite;
+  display:none;margin-top:-2px;
+}
+@keyframes rainbow{0%{background-position:0%}100%{background-position:200%}}
+
+/* ── DROPDOWN ── */
+.dropdown{
+  position:absolute;top:calc(100% + 6px);left:0;right:0;
+  background:var(--card);border:1px solid var(--border);
+  border-radius:18px;overflow:hidden;
+  box-shadow:0 8px 40px rgba(0,0,0,0.6);
+  display:none;z-index:200;
+  animation:dropIn .15s ease both;
+}
+@keyframes dropIn{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:translateY(0)}}
+.dropdown.show{display:block;}
+
+.drop-label{
+  display:flex;align-items:center;gap:8px;
+  padding:10px 18px 6px;font-size:11px;font-weight:700;
+  color:var(--sub);text-transform:uppercase;letter-spacing:1px;
+}
+.drop-dot{width:6px;height:6px;border-radius:50%;
+  background:linear-gradient(135deg,var(--g1),var(--g4));}
+
+.drop-item{
+  display:flex;align-items:center;gap:14px;
+  padding:11px 18px;cursor:pointer;transition:background .1s;
+  animation:itemIn .2s ease both;opacity:0;
+}
+@keyframes itemIn{to{opacity:1}}
+.drop-item:nth-child(1){animation-delay:.02s}
+.drop-item:nth-child(2){animation-delay:.05s}
+.drop-item:nth-child(3){animation-delay:.08s}
+.drop-item:nth-child(4){animation-delay:.11s}
+.drop-item:nth-child(5){animation-delay:.14s}
+.drop-item:nth-child(6){animation-delay:.17s}
+.drop-item:nth-child(7){animation-delay:.20s}
+.drop-item:nth-child(8){animation-delay:.23s}
+.drop-item:hover{background:rgba(255,255,255,0.04);}
+.drop-item-icon{font-size:15px;opacity:.5;flex-shrink:0;}
+.drop-item-text{flex:1;font-size:14px;}
+.drop-item-text .typed{color:var(--sub);}
+.drop-item-text .predicted{color:var(--text);font-weight:600;}
+.drop-arrow{font-size:12px;color:#44445a;opacity:0;
+  transition:opacity .15s;transform:rotate(-45deg);}
+.drop-item:hover .drop-arrow{opacity:1;}
+.drop-divider{height:1px;background:var(--border);margin:4px 12px;}
+.drop-footer{
+  display:flex;justify-content:center;gap:16px;
+  padding:8px 18px;border-top:1px solid var(--border);
+}
+.drop-footer a{font-size:11px;color:var(--sub);text-decoration:none;}
+.drop-footer a:hover{color:var(--g1);}
+
+/* thinking state */
+.thinking{
+  display:flex;align-items:center;gap:6px;
+  padding:14px 18px;font-size:13px;color:var(--sub);
+}
+.t-dot{
+  width:7px;height:7px;border-radius:50%;
+  background:var(--sub);animation:tdot 1s infinite;
+}
+.t-dot:nth-child(2){animation-delay:.2s}
+.t-dot:nth-child(3){animation-delay:.4s}
+@keyframes tdot{0%,60%,100%{transform:translateY(0)}30%{transform:translateY(-6px)}}
+
+/* ── SEARCH BUTTONS ── */
+.s-buttons{
+  display:flex;gap:10px;justify-content:center;margin-top:18px;
+}
+.btn{
+  padding:10px 24px;border-radius:8px;border:1px solid var(--border);
+  font-size:14px;font-weight:500;cursor:pointer;
+  font-family:var(--font);background:var(--card);color:var(--text);
+  transition:all .2s;
+}
+.btn:hover{background:var(--surface);border-color:#555;transform:translateY(-1px);}
+.btn-primary{
+  background:linear-gradient(135deg,var(--g1),#3367d6);
+  border-color:transparent;color:#fff;
+  box-shadow:0 4px 16px rgba(66,133,244,0.3);
+}
+.btn-primary:hover{box-shadow:0 6px 24px rgba(66,133,244,0.5);}
+
+/* ── TREND CHIPS ── */
+.trend-section{margin-top:28px;text-align:center;}
+.trend-title{font-size:12px;color:var(--sub);margin-bottom:12px;letter-spacing:.5px;}
+.chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;}
+.chip{
+  display:flex;align-items:center;gap:7px;
+  background:var(--card);border:1px solid var(--border);
+  border-radius:20px;padding:7px 16px;font-size:13px;
+  cursor:pointer;transition:all .2s;color:var(--sub);
+}
+.chip:hover{
+  border-color:var(--g1);color:var(--text);
+  box-shadow:0 0 12px rgba(66,133,244,0.2);transform:translateY(-2px);
+}
+
+/* ── RESULT CARD ── */
+#resultCard{
+  max-width:680px;margin:24px auto 0;
+  background:var(--card);border:1px solid var(--border);
+  border-radius:18px;padding:22px;display:none;
+  animation:fadeUp .3s ease both;
+}
+.rc-label{font-size:12px;color:var(--sub);margin-bottom:12px;letter-spacing:.3px;}
+.rc-query{
+  font-size:16px;font-weight:600;margin-bottom:16px;
+  color:var(--text);
+}
+.rc-words-label{font-size:12px;color:var(--sub);margin-bottom:10px;font-weight:600;text-transform:uppercase;letter-spacing:.8px;}
+.rc-words{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px;}
+.rc-word{
+  padding:8px 18px;border-radius:20px;font-size:14px;font-weight:600;
+  cursor:pointer;transition:all .2s;border:2px solid transparent;
+}
+.rc-word:nth-child(1){background:rgba(66,133,244,.15);color:#89b4fa;border-color:rgba(66,133,244,.3);}
+.rc-word:nth-child(2){background:rgba(52,168,83,.15);color:#a6e3a1;border-color:rgba(52,168,83,.3);}
+.rc-word:nth-child(3){background:rgba(251,188,5,.15);color:#f9e2af;border-color:rgba(251,188,5,.3);}
+.rc-word:nth-child(4){background:rgba(234,67,53,.15);color:#f38ba8;border-color:rgba(234,67,53,.3);}
+.rc-word:nth-child(5){background:rgba(203,166,247,.15);color:#cba6f7;border-color:rgba(203,166,247,.3);}
+.rc-word:nth-child(6){background:rgba(148,226,213,.15);color:#94e2d5;border-color:rgba(148,226,213,.3);}
+.rc-word:nth-child(7){background:rgba(250,179,135,.15);color:#fab387;border-color:rgba(250,179,135,.3);}
+.rc-word:nth-child(8){background:rgba(116,199,236,.15);color:#74c7ec;border-color:rgba(116,199,236,.3);}
+.rc-word:hover{transform:scale(1.06);filter:brightness(1.2);}
+.rc-explain{
+  background:rgba(255,255,255,.03);border-radius:10px;
+  padding:12px 16px;font-size:13px;color:var(--sub);line-height:1.7;
+  border-left:3px solid var(--g1);
+}
+.rc-explain strong{color:var(--g4);}
+
+/* ── HISTORY ── */
+.hist-item{
+  display:flex;align-items:center;gap:12px;
+  background:var(--card);border:1px solid var(--border);
+  border-radius:12px;padding:12px 16px;margin-bottom:8px;
+  transition:all .2s;cursor:pointer;animation:fadeUp .3s ease both;
+}
+.hist-item:hover{border-color:var(--g1);box-shadow:0 0 12px rgba(66,133,244,.15);}
+.hist-q{flex:1;font-size:14px;}
+.hist-pred{
+  font-size:12px;padding:4px 12px;border-radius:20px;
+  background:rgba(66,133,244,.15);color:#89b4fa;font-weight:600;
+}
+.hist-time{font-size:11px;color:#44445a;}
+
+/* ══════════════════════════════════════════
+   PAGE 2 — PROJECT REPORT
+══════════════════════════════════════════ */
+.report-wrap{max-width:860px;margin:0 auto;padding:40px 24px 80px;}
+
+.report-header{
+  text-align:center;margin-bottom:48px;
+  background:linear-gradient(135deg,rgba(66,133,244,.08),rgba(52,168,83,.08));
+  border:1px solid var(--border);border-radius:20px;padding:36px;
+}
+.report-title{
+  font-size:clamp(22px,4vw,32px);font-weight:900;
+  background:linear-gradient(135deg,var(--g1),var(--g4));
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+  background-clip:text;line-height:1.3;margin-bottom:12px;
+}
+.report-meta{font-size:13px;color:var(--sub);line-height:2;}
+.report-meta span{
+  display:inline-block;background:var(--card);
+  border:1px solid var(--border);border-radius:6px;
+  padding:2px 10px;margin:2px 4px;font-size:12px;
+}
+
+.section{margin-bottom:40px;animation:fadeUp .5s ease both;}
+.section-head{
+  display:flex;align-items:center;gap:12px;
+  margin-bottom:18px;padding-bottom:10px;
+  border-bottom:2px solid var(--border);
+}
+.sec-num{
+  width:32px;height:32px;border-radius:8px;
+  background:linear-gradient(135deg,var(--g1),var(--g4));
+  display:flex;align-items:center;justify-content:center;
+  font-size:14px;font-weight:800;color:#fff;flex-shrink:0;
+}
+.sec-title{font-size:18px;font-weight:700;}
+
+.info-box{
+  background:var(--card);border:1px solid var(--border);
+  border-radius:12px;padding:18px 22px;line-height:1.8;
+  font-size:14px;color:#c0c0d8;
+}
+.info-box strong{color:var(--text);}
+.info-box ul{padding-left:20px;margin-top:6px;}
+.info-box ul li{margin-bottom:4px;}
+
+.code-block{
+  background:#0d0d16;border:1px solid var(--border);
+  border-radius:12px;padding:18px 22px;
+  font-family:var(--mono);font-size:13px;
+  color:#a6e3a1;overflow-x:auto;line-height:1.8;
+  position:relative;
+}
+.code-block .cb-label{
+  position:absolute;top:10px;right:14px;
+  font-size:10px;color:#44445a;letter-spacing:.5px;
+  font-family:var(--font);
+}
+.kw{color:#cba6f7;}
+.cm{color:#45475a;}
+.st{color:#a6e3a1;}
+.nm{color:#f9e2af;}
+.op{color:#f38ba8;}
+
+/* diagram box */
+.diagram-box{
+  background:var(--card);border:1px solid var(--border);
+  border-radius:12px;padding:24px;overflow-x:auto;
+  text-align:center;
+}
+.diagram-box svg{max-width:100%;height:auto;}
+
+/* step list */
+.step-list{display:flex;flex-direction:column;gap:10px;}
+.step-item{
+  display:flex;align-items:flex-start;gap:14px;
+  background:var(--card);border:1px solid var(--border);
+  border-radius:10px;padding:14px 18px;
+}
+.step-n{
+  width:26px;height:26px;border-radius:50%;
+  background:linear-gradient(135deg,var(--g1),var(--g4));
+  display:flex;align-items:center;justify-content:center;
+  font-size:12px;font-weight:800;color:#fff;flex-shrink:0;margin-top:1px;
+}
+.step-body{font-size:13px;color:#c0c0d8;line-height:1.7;}
+.step-body strong{color:var(--text);}
+
+/* two-col table */
+.req-table{width:100%;border-collapse:collapse;font-size:13px;}
+.req-table th{
+  background:rgba(66,133,244,.12);color:var(--g1);
+  padding:10px 16px;text-align:left;font-weight:700;
+  border:1px solid var(--border);
+}
+.req-table td{
+  padding:10px 16px;border:1px solid var(--border);
+  color:#c0c0d8;background:var(--card);
+}
+.req-table tr:hover td{background:rgba(255,255,255,.03);}
+
+/* tags row */
+.tag-row{display:flex;flex-wrap:wrap;gap:8px;}
+.tag{
+  padding:5px 14px;border-radius:20px;font-size:12px;font-weight:600;
+}
+.tag-b{background:rgba(66,133,244,.15);color:#89b4fa;border:1px solid rgba(66,133,244,.25);}
+.tag-g{background:rgba(52,168,83,.15);color:#a6e3a1;border:1px solid rgba(52,168,83,.25);}
+.tag-y{background:rgba(251,188,5,.15);color:#f9e2af;border:1px solid rgba(251,188,5,.25);}
+.tag-r{background:rgba(234,67,53,.15);color:#f38ba8;border:1px solid rgba(234,67,53,.25);}
+
+/* roadmap */
+.roadmap{display:flex;flex-direction:column;gap:0;}
+.roadmap-day{
+  display:flex;gap:16px;align-items:flex-start;
+  position:relative;padding-bottom:20px;
+}
+.roadmap-day::before{
+  content:'';position:absolute;left:16px;top:36px;bottom:0;
+  width:2px;background:linear-gradient(to bottom,var(--g1),transparent);
+}
+.roadmap-day:last-child::before{display:none;}
+.rd-circle{
+  width:34px;height:34px;border-radius:50%;flex-shrink:0;
+  background:linear-gradient(135deg,var(--g1),var(--g4));
+  display:flex;align-items:center;justify-content:center;
+  font-size:12px;font-weight:800;color:#fff;
+  box-shadow:0 0 12px rgba(66,133,244,.3);
+}
+.rd-body{flex:1;background:var(--card);border:1px solid var(--border);
+  border-radius:10px;padding:12px 16px;}
+.rd-label{font-size:13px;font-weight:700;color:var(--text);margin-bottom:4px;}
+.rd-tasks{font-size:12px;color:var(--sub);line-height:1.7;}
+
+/* ══ PAGE 3 — FULL PYTHON CODE ══ */
+.code-page{padding:36px 24px 80px;max-width:860px;margin:0 auto;}
+.code-section{margin-bottom:32px;}
+.code-sec-title{
+  font-size:15px;font-weight:700;margin-bottom:10px;
+  display:flex;align-items:center;gap:10px;color:var(--text);
+}
+.code-sec-title::after{
+  content:'';flex:1;height:1px;background:var(--border);
+}
+.fullcode{
+  background:#0a0a12;border:1px solid var(--border);border-radius:14px;
+  padding:22px;font-family:var(--mono);font-size:12.5px;line-height:1.9;
+  color:#cdd6f4;overflow-x:auto;position:relative;
+}
+.copy-btn{
+  position:absolute;top:12px;right:14px;
+  background:rgba(66,133,244,.15);border:1px solid rgba(66,133,244,.3);
+  color:#89b4fa;border-radius:6px;padding:4px 10px;
+  font-size:11px;cursor:pointer;font-family:var(--font);
+  transition:all .2s;
+}
+.copy-btn:hover{background:rgba(66,133,244,.3);}
+
+/* ══ SHARED ══ */
+footer{
+  text-align:center;padding:28px 20px;
+  border-top:1px solid var(--border);
+  font-size:12px;color:var(--sub);
+  background:rgba(10,10,15,.8);
+}
+footer strong{color:var(--text);}
+
+@media(max-width:600px){
+  nav{flex-wrap:wrap;gap:8px;}
+  .nav-tabs{width:100%;justify-content:center;}
+  .big-logo{font-size:52px;}
+  .report-wrap,.code-page{padding:20px 16px 60px;}
+}
+</style>
+</head>
+<body>
+
+<!-- ── NAV ── -->
+<nav>
+  <div class="nav-logo">
+    <div class="logo-icon">🧠</div>
+    <div class="logo-text">
+      <span>R</span><span>N</span><span>N</span><span>S</span><span>earch</span>
+    </div>
+  </div>
+  <div class="nav-tabs">
+    <button class="nav-tab active" onclick="showPage('predictor')">🔍 Live Predictor</button>
+    <button class="nav-tab" onclick="showPage('report')">📋 Project Report</button>
+    <button class="nav-tab" onclick="showPage('code')">💻 Python Code</button>
+  </div>
+  <div class="nav-badge">⚡ Kavya Kuddigana</div>
+</nav>
+
+<!-- ══════════════════════════════════════════
+     PAGE 1 — LIVE PREDICTOR
+══════════════════════════════════════════ -->
+<div class="page active" id="page-predictor">
+<div class="hero">
+  <div class="hero-badge">
+    <div class="pulse"></div>
+    Live AI Predictions · RNN Architecture · Real-time
+  </div>
+  <div class="big-logo">
+    <span>R</span><span>N</span><span>N</span><span>S</span><span>e</span><span>arch</span>
+  </div>
+  <div class="hero-subtitle">Next Word Prediction Using Recurrent Neural Networks</div>
+  <div class="hero-desc">Type anything below — watch the RNN predict what comes next, just like Google & YouTube</div>
+
+  <!-- SEARCH BOX -->
+  <div class="search-wrap">
+    <div class="search-outer">
+      <div class="search-inner">
+        <span class="s-icon">🔍</span>
+        <input type="text" id="mainInput" placeholder="Start typing... e.g. machine learning is" autocomplete="off" spellcheck="false"/>
+        <button class="s-clear" id="sClear" onclick="clearAll()">✕</button>
+        <button class="s-mic" title="Voice search">🎤</button>
+      </div>
+    </div>
+    <div class="rainbow-bar" id="rBar"></div>
+
+    <!-- DROPDOWN -->
+    <div class="dropdown" id="dropdown">
+      <div id="dropInner"></div>
+      <div class="drop-divider"></div>
+      <div class="drop-footer">
+        <a href="#">Privacy</a>
+        <a href="#">Feedback</a>
+        <a href="#">Settings</a>
+      </div>
+    </div>
+  </div>
+
+  <div class="s-buttons">
+    <button class="btn btn-primary" onclick="doSearch()">🔍 RNN Search</button>
+    <button class="btn" onclick="luckySearch()">🎲 Feeling Lucky</button>
+  </div>
+
+  <!-- RESULT CARD -->
+  <div id="resultCard">
+    <div class="rc-label">🧠 RNN Hidden State Analysis</div>
+    <div class="rc-query" id="rcQuery"></div>
+    <div class="rc-words-label">Predicted Next Words</div>
+    <div class="rc-words" id="rcWords"></div>
+    <div class="rc-explain" id="rcExplain"></div>
+  </div>
+
+  <!-- TRENDING CHIPS -->
+  <div class="trend-section">
+    <div class="trend-title">🔥 TRENDING SEARCHES</div>
+    <div class="chips" id="chips">
+      <div class="chip" onclick="setQ('machine learning is')">🤖 machine learning is</div>
+      <div class="chip" onclick="setQ('deep learning')">🧠 deep learning</div>
+      <div class="chip" onclick="setQ('how to learn python')">🐍 how to learn python</div>
+      <div class="chip" onclick="setQ('artificial intelligence')">✨ artificial intelligence</div>
+      <div class="chip" onclick="setQ('neural network')">🔗 neural network</div>
+      <div class="chip" onclick="setQ('recurrent neural')">🔄 recurrent neural</div>
+      <div class="chip" onclick="setQ('what is data')">📊 what is data</div>
+      <div class="chip" onclick="setQ('python for')">💻 python for</div>
+    </div>
+  </div>
+
+  <!-- HISTORY -->
+  <div style="max-width:680px;margin:36px auto 0;text-align:left;">
+    <div style="font-size:12px;color:var(--sub);margin-bottom:12px;font-weight:600;text-transform:uppercase;letter-spacing:.8px;">🕐 Search History</div>
+    <div id="histList"><div style="color:#44445a;font-size:13px;text-align:center;padding:20px;">Your searches will appear here</div></div>
+  </div>
+</div>
+</div>
+
+<!-- ══════════════════════════════════════════
+     PAGE 2 — PROJECT REPORT
+══════════════════════════════════════════ -->
+<div class="page" id="page-report">
+<div class="report-wrap">
+
+  <!-- HEADER -->
+  <div class="report-header">
+    <div class="report-title">Next Word Prediction Using<br/>Recurrent Neural Network (RNN)</div>
+    <div class="report-meta">
+      <span>👩‍💻 Kavya Kuddigana</span>
+      <span>🏫 SRKR Engineering College</span>
+      <span>📘 B.Tech AIML — 1st Year</span>
+      <span>📅 2026</span>
+      <span>🔬 Mini Project Report</span>
+    </div>
+  </div>
+
+  <!-- 1. AIM -->
+  <div class="section">
+    <div class="section-head"><div class="sec-num">1</div><div class="sec-title">Aim</div></div>
+    <div class="info-box">
+      To develop an <strong>RNN-based model</strong> that predicts the next word in a sentence based on the previously entered sequence of words — simulating real-world autocomplete systems used in Google Search and YouTube.
+      <br/><br/>
+      <strong>Examples:</strong><br/>
+      <code style="background:#0d0d16;padding:8px 14px;border-radius:6px;display:inline-block;margin-top:6px;font-family:var(--mono);font-size:13px;color:#a6e3a1;">
+        Input: "I love"  →  Output: "machine"<br/>
+        Input: "machine learning"  →  Output: "is"
+      </code>
+    </div>
+  </div>
+
+  <!-- 2. OBJECTIVES -->
+  <div class="section">
+    <div class="section-head"><div class="sec-num">2</div><div class="sec-title">Objectives</div></div>
+    <div class="info-box">
+      <ul>
+        <li>Learn <strong>sequence modeling</strong> using Recurrent Neural Networks</li>
+        <li>Understand how neural networks <strong>remember previous information</strong> via hidden state</li>
+        <li>Build a model that <strong>predicts the next word</strong> in a sentence</li>
+        <li>Create a <strong>real-world NLP application</strong> similar to Google Search suggestions</li>
+        <li>Understand <strong>BPTT (Backpropagation Through Time)</strong> for training</li>
+        <li>Compare RNN with LSTM and understand when to use each</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- 3. PROBLEM STATEMENT -->
+  <div class="section">
+    <div class="section-head"><div class="sec-num">3</div><div class="sec-title">Problem Statement</div></div>
+    <div class="info-box">
+      Modern typing systems (Google Search, YouTube, Phone keyboards) provide word suggestions while a user types.
+      These systems rely on <strong>language models</strong> that learn statistical patterns from large text datasets.<br/><br/>
+      The objective of this project is to build an <strong>RNN model</strong> capable of:
+      <ul>
+        <li>Learning word patterns from a text corpus</li>
+        <li>Maintaining context through hidden state memory</li>
+        <li>Predicting the most probable next word given an input sequence</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- 4. DATASET -->
+  <div class="section">
+    <div class="section-head"><div class="sec-num">4</div><div class="sec-title">Dataset</div></div>
+    <div class="info-box" style="margin-bottom:14px;">
+      The dataset can contain any sequential text data such as books, news articles, movie reviews, or student notes.
+    </div>
+    <div class="code-block">
+      <div class="cb-label">SAMPLE DATASET</div>
+<span class="cm"># Sample training sentences</span>
+<span class="st">"I love machine learning"</span>
+<span class="st">"machine learning is powerful"</span>
+<span class="st">"deep learning is amazing"</span>
+<span class="st">"artificial intelligence changes the world"</span>
+<span class="st">"recurrent neural networks process sequences"</span>
+<span class="st">"python is the best programming language"</span>
+<span class="st">"neural networks learn from data"</span>
+<span class="st">"data science is the future"</span>
+    </div>
+  </div>
+
+  <!-- 5. SYSTEM ARCHITECTURE -->
+  <div class="section">
+    <div class="section-head"><div class="sec-num">5</div><div class="sec-title">System Architecture</div></div>
+    <div class="diagram-box">
+      <svg width="560" height="420" viewBox="0 0 560 420" font-family="Outfit,sans-serif">
+        <!-- pipeline boxes -->
+        <defs>
+          <marker id="arr" markerWidth="8" markerHeight="8" refX="5" refY="3" orient="auto">
+            <path d="M0,0 L0,6 L8,3z" fill="#4285F4"/>
+          </marker>
+        </defs>
+        <!-- Step boxes -->
+        <g>
+          <!-- box helper: cx, cy, label, color -->
+          <!-- Text Dataset -->
+          <rect x="190" y="10" width="180" height="36" rx="10" fill="#1a1a26" stroke="#4285F4" stroke-width="1.5"/>
+          <text x="280" y="32" text-anchor="middle" font-size="13" fill="#89b4fa" font-weight="600">📄 Text Dataset</text>
+          <line x1="280" y1="46" x2="280" y2="62" stroke="#4285F4" stroke-width="2" marker-end="url(#arr)"/>
+
+          <rect x="190" y="62" width="180" height="36" rx="10" fill="#1a1a26" stroke="#34A853" stroke-width="1.5"/>
+          <text x="280" y="84" text-anchor="middle" font-size="13" fill="#a6e3a1" font-weight="600">🔧 Preprocessing</text>
+          <line x1="280" y1="98" x2="280" y2="114" stroke="#34A853" stroke-width="2" marker-end="url(#arr)"/>
+
+          <rect x="190" y="114" width="180" height="36" rx="10" fill="#1a1a26" stroke="#FBBC05" stroke-width="1.5"/>
+          <text x="280" y="136" text-anchor="middle" font-size="13" fill="#f9e2af" font-weight="600">🔤 Tokenization</text>
+          <line x1="280" y1="150" x2="280" y2="166" stroke="#FBBC05" stroke-width="2" marker-end="url(#arr)"/>
+
+          <rect x="190" y="166" width="180" height="36" rx="10" fill="#1a1a26" stroke="#EA4335" stroke-width="1.5"/>
+          <text x="280" y="188" text-anchor="middle" font-size="13" fill="#f38ba8" font-weight="600">📊 Sequence Generation</text>
+          <line x1="280" y1="202" x2="280" y2="218" stroke="#EA4335" stroke-width="2" marker-end="url(#arr)"/>
+
+          <rect x="190" y="218" width="180" height="36" rx="10" fill="#1a1a26" stroke="#cba6f7" stroke-width="1.5"/>
+          <text x="280" y="240" text-anchor="middle" font-size="13" fill="#cba6f7" font-weight="600">📐 Padding</text>
+          <line x1="280" y1="254" x2="280" y2="270" stroke="#cba6f7" stroke-width="2" marker-end="url(#arr)"/>
+
+          <rect x="190" y="270" width="180" height="36" rx="10" fill="rgba(66,133,244,0.15)" stroke="#4285F4" stroke-width="2"/>
+          <text x="280" y="292" text-anchor="middle" font-size="14" fill="#89b4fa" font-weight="700">🧠 RNN Model</text>
+          <line x1="280" y1="306" x2="280" y2="322" stroke="#4285F4" stroke-width="2" marker-end="url(#arr)"/>
+
+          <rect x="190" y="322" width="180" height="36" rx="10" fill="#1a1a26" stroke="#34A853" stroke-width="1.5"/>
+          <text x="280" y="344" text-anchor="middle" font-size="13" fill="#a6e3a1" font-weight="600">⚙️ Training (BPTT)</text>
+          <line x1="280" y1="358" x2="280" y2="374" stroke="#34A853" stroke-width="2" marker-end="url(#arr)"/>
+
+          <rect x="190" y="374" width="180" height="36" rx="10" fill="rgba(52,168,83,0.15)" stroke="#34A853" stroke-width="2"/>
+          <text x="280" y="396" text-anchor="middle" font-size="14" fill="#a6e3a1" font-weight="700">✅ Predicted Word</text>
+        </g>
+        <!-- Side labels -->
+        <text x="40" y="70" font-size="11" fill="#45475a">INPUT</text>
+        <text x="490" y="390" font-size="11" fill="#45475a">OUTPUT</text>
+      </svg>
+    </div>
+  </div>
+
+  <!-- 6. RNN ARCHITECTURE -->
+  <div class="section">
+    <div class="section-head"><div class="sec-num">6</div><div class="sec-title">RNN Architecture (Unrolled)</div></div>
+    <div class="diagram-box">
+      <svg width="640" height="260" viewBox="0 0 640 260" font-family="Outfit,sans-serif">
+        <defs>
+          <marker id="a2" markerWidth="8" markerHeight="8" refX="5" refY="3" orient="auto">
+            <path d="M0,0 L0,6 L8,3z" fill="#4285F4"/>
+          </marker>
+          <marker id="a3" markerWidth="8" markerHeight="8" refX="5" refY="3" orient="auto">
+            <path d="M0,0 L0,6 L8,3z" fill="#FBBC05"/>
+          </marker>
+          <marker id="a4" markerWidth="8" markerHeight="8" refX="5" refY="3" orient="auto">
+            <path d="M0,0 L0,6 L8,3z" fill="#34A853"/>
+          </marker>
+        </defs>
+
+        <!-- Cells -->
+        <rect x="60" y="90" width="90" height="55" rx="12" fill="rgba(66,133,244,.12)" stroke="#4285F4" stroke-width="2"/>
+        <text x="105" y="118" text-anchor="middle" font-size="14" fill="#89b4fa" font-weight="700">h₁</text>
+        <text x="105" y="135" text-anchor="middle" font-size="10" fill="#4285F4">t=1</text>
+
+        <rect x="250" y="90" width="90" height="55" rx="12" fill="rgba(52,168,83,.12)" stroke="#34A853" stroke-width="2"/>
+        <text x="295" y="118" text-anchor="middle" font-size="14" fill="#a6e3a1" font-weight="700">h₂</text>
+        <text x="295" y="135" text-anchor="middle" font-size="10" fill="#34A853">t=2</text>
+
+        <rect x="440" y="90" width="90" height="55" rx="12" fill="rgba(234,67,53,.12)" stroke="#EA4335" stroke-width="2"/>
+        <text x="485" y="118" text-anchor="middle" font-size="14" fill="#f38ba8" font-weight="700">h₃</text>
+        <text x="485" y="135" text-anchor="middle" font-size="10" fill="#EA4335">t=3</text>
+
+        <!-- Inputs -->
+        <rect x="72" y="195" width="65" height="26" rx="8" fill="rgba(251,188,5,.12)" stroke="#FBBC05" stroke-width="1.5"/>
+        <text x="105" y="212" text-anchor="middle" font-size="12" fill="#f9e2af">x₁ = "I"</text>
+
+        <rect x="262" y="195" width="65" height="26" rx="8" fill="rgba(251,188,5,.12)" stroke="#FBBC05" stroke-width="1.5"/>
+        <text x="295" y="212" text-anchor="middle" font-size="11" fill="#f9e2af">x₂="love"</text>
+
+        <rect x="452" y="195" width="65" height="26" rx="8" fill="rgba(251,188,5,.12)" stroke="#FBBC05" stroke-width="1.5"/>
+        <text x="485" y="212" text-anchor="middle" font-size="11" fill="#f9e2af">x₃="AI"</text>
+
+        <!-- input arrows -->
+        <line x1="105" y1="193" x2="105" y2="148" stroke="#FBBC05" stroke-width="2" marker-end="url(#a3)"/>
+        <line x1="295" y1="193" x2="295" y2="148" stroke="#FBBC05" stroke-width="2" marker-end="url(#a3)"/>
+        <line x1="485" y1="193" x2="485" y2="148" stroke="#FBBC05" stroke-width="2" marker-end="url(#a3)"/>
+
+        <!-- h0 -->
+        <rect x="10" y="105" width="36" height="22" rx="6" fill="rgba(203,166,247,.12)" stroke="#cba6f7" stroke-width="1.5"/>
+        <text x="28" y="120" text-anchor="middle" font-size="10" fill="#cba6f7">h₀=0</text>
+        <line x1="48" y1="116" x2="58" y2="116" stroke="#cba6f7" stroke-width="2" marker-end="url(#a2)"/>
+
+        <!-- h1→h2 -->
+        <line x1="152" y1="116" x2="248" y2="116" stroke="#4285F4" stroke-width="2.5" marker-end="url(#a2)"/>
+        <text x="200" y="110" text-anchor="middle" font-size="11" fill="#89b4fa">h₁</text>
+
+        <!-- h2→h3 -->
+        <line x1="342" y1="116" x2="438" y2="116" stroke="#34A853" stroke-width="2.5" marker-end="url(#a4)"/>
+        <text x="390" y="110" text-anchor="middle" font-size="11" fill="#a6e3a1">h₂</text>
+
+        <!-- outputs -->
+        <line x1="105" y1="88" x2="105" y2="62" stroke="#666" stroke-width="1.5" marker-end="url(#a2)"/>
+        <text x="105" y="54" text-anchor="middle" font-size="11" fill="#5f6368">y₁</text>
+
+        <line x1="295" y1="88" x2="295" y2="62" stroke="#666" stroke-width="1.5" marker-end="url(#a2)"/>
+        <text x="295" y="54" text-anchor="middle" font-size="11" fill="#5f6368">y₂</text>
+
+        <line x1="485" y1="88" x2="485" y2="52" stroke="#EA4335" stroke-width="2.5" marker-end="url(#a2)"/>
+        <rect x="450" y="26" width="70" height="24" rx="8" fill="rgba(234,67,53,.15)" stroke="#EA4335" stroke-width="1.5"/>
+        <text x="485" y="42" text-anchor="middle" font-size="12" fill="#f38ba8" font-weight="700">y₃="?"</text>
+
+        <!-- h3 dashed -->
+        <line x1="532" y1="116" x2="600" y2="116" stroke="#EA4335" stroke-width="2" stroke-dasharray="5,3" marker-end="url(#a2)"/>
+        <text x="600" y="110" font-size="11" fill="#f38ba8">h₃</text>
+
+        <!-- legend -->
+        <rect x="10" y="238" width="10" height="10" fill="#FBBC05" rx="2"/>
+        <text x="25" y="248" font-size="10" fill="#5f6368">Input (xₜ)</text>
+        <rect x="100" y="238" width="10" height="10" fill="#4285F4" rx="2"/>
+        <text x="115" y="248" font-size="10" fill="#5f6368">Hidden State (hₜ)</text>
+        <rect x="240" y="238" width="10" height="10" fill="#EA4335" rx="2"/>
+        <text x="255" y="248" font-size="10" fill="#5f6368">Output (yₜ)</text>
+      </svg>
+    </div>
+  </div>
+
+  <!-- 7. MATHEMATICAL MODEL -->
+  <div class="section">
+    <div class="section-head"><div class="sec-num">7</div><div class="sec-title">Mathematical Model</div></div>
+    <div class="code-block">
+      <div class="cb-label">EQUATIONS</div>
+<span class="cm">// ── Hidden State Equation ───────────────────────────────</span>
+<span class="kw">h</span><span class="op">ₜ</span> <span class="op">=</span> <span class="kw">tanh</span>( <span class="nm">Wₓₕ</span> · <span class="nm">xₜ</span> <span class="op">+</span> <span class="nm">Wₕₕ</span> · <span class="nm">hₜ₋₁</span> <span class="op">+</span> <span class="nm">bₕ</span> )
+
+<span class="cm">// ── Output Equation ────────────────────────────────────</span>
+<span class="kw">y</span><span class="op">ₜ</span> <span class="op">=</span> <span class="nm">Wₕᵧ</span> · <span class="nm">hₜ</span> <span class="op">+</span> <span class="nm">bᵧ</span>
+
+<span class="cm">// ── Softmax (Probability of each word) ──────────────────</span>
+<span class="kw">P</span>(word) <span class="op">=</span> <span class="kw">softmax</span>(<span class="nm">yₜ</span>) <span class="op">=</span> <span class="nm">eʸⁱ</span> <span class="op">/</span> Σⱼ <span class="nm">eʸʲ</span>
+
+<span class="cm">// ── Loss Function (Cross-Entropy) ────────────────────────</span>
+<span class="kw">L</span> <span class="op">=</span> <span class="op">-</span>Σ <span class="nm">y_true</span> · <span class="kw">log</span>(<span class="nm">y_pred</span>)
+
+<span class="cm">// ── Activation Functions ────────────────────────────────</span>
+<span class="kw">tanh</span>(x)    <span class="op">=</span> (eˣ <span class="op">-</span> e⁻ˣ) / (eˣ <span class="op">+</span> e⁻ˣ)   <span class="cm">// range: -1 to +1</span>
+<span class="kw">sigmoid</span>(x) <span class="op">=</span> 1 / (1 <span class="op">+</span> e⁻ˣ)             <span class="cm">// range: 0 to +1</span>
+
+<span class="cm">// ── Variable Legend ────────────────────────────────────</span>
+<span class="cm">// hₜ   = Current hidden state (memory)</span>
+<span class="cm">// hₜ₋₁ = Previous hidden state</span>
+<span class="cm">// xₜ   = Current input word vector</span>
+<span class="cm">// Wₓₕ  = Input-to-hidden weight matrix</span>
+<span class="cm">// Wₕₕ  = Hidden-to-hidden (recurrent) weight</span>
+<span class="cm">// Wₕᵧ  = Hidden-to-output weight matrix</span>
+<span class="cm">// b    = Bias terms</span>
+    </div>
+  </div>
+
+  <!-- 8. ALGORITHM -->
+  <div class="section">
+    <div class="section-head"><div class="sec-num">8</div><div class="sec-title">Algorithm</div></div>
+    <div class="step-list">
+      <div class="step-item"><div class="step-n">1</div><div class="step-body"><strong>Collect Text Dataset</strong> — Gather sentences/paragraphs from books, articles, or notes.</div></div>
+      <div class="step-item"><div class="step-n">2</div><div class="step-body"><strong>Preprocess</strong> — Convert to lowercase, remove punctuation, clean text.</div></div>
+      <div class="step-item"><div class="step-n">3</div><div class="step-body"><strong>Tokenize</strong> — Map each unique word to a number: I=1, love=2, machine=3, learning=4 …</div></div>
+      <div class="step-item"><div class="step-n">4</div><div class="step-body"><strong>Generate Sequences</strong> — [1]→2, [1,2]→3, [1,2,3]→4 (each prefix predicts the next token)</div></div>
+      <div class="step-item"><div class="step-n">5</div><div class="step-body"><strong>Apply Padding</strong> — Make all sequences the same length using zero-padding (pad_sequences)</div></div>
+      <div class="step-item"><div class="step-n">6</div><div class="step-body"><strong>Build RNN Model</strong> — Embedding layer → SimpleRNN layer → Dense (Softmax) output</div></div>
+      <div class="step-item"><div class="step-n">7</div><div class="step-body"><strong>Train Model</strong> — Use BPTT, Adam optimizer, categorical cross-entropy loss, 100 epochs</div></div>
+      <div class="step-item"><div class="step-n">8</div><div class="step-body"><strong>Predict Next Word</strong> — Tokenize user input → pad → model.predict() → argmax → word</div></div>
+      <div class="step-item"><div class="step-n">9</div><div class="step-body"><strong>Display Output</strong> — Show predicted word(s) to the user in the interface</div></div>
+    </div>
+  </div>
+
+  <!-- 9. FLOWCHART -->
+  <div class="section">
+    <div class="section-head"><div class="sec-num">9</div><div class="sec-title">Flowchart</div></div>
+    <div class="diagram-box">
+      <svg width="300" height="600" viewBox="0 0 300 600" font-family="Outfit,sans-serif">
+        <defs>
+          <marker id="fa" markerWidth="7" markerHeight="7" refX="5" refY="3" orient="auto">
+            <path d="M0,0 L0,6 L7,3z" fill="#4285F4"/>
+          </marker>
+        </defs>
+        <!-- Flow items: label, y, shape, color -->
+        <!-- START -->
+        <ellipse cx="150" cy="28" rx="60" ry="20" fill="rgba(52,168,83,.2)" stroke="#34A853" stroke-width="1.5"/>
+        <text x="150" y="33" text-anchor="middle" font-size="13" fill="#a6e3a1" font-weight="700">START</text>
+        <line x1="150" y1="48" x2="150" y2="62" stroke="#4285F4" stroke-width="1.5" marker-end="url(#fa)"/>
+
+        <!-- boxes -->
+        <g>
+          <!-- helper: y=70 per box, gap=52 -->
+          <rect x="80" y="62" width="140" height="34" rx="8" fill="#1a1a26" stroke="#4285F4" stroke-width="1.5"/>
+          <text x="150" y="83" text-anchor="middle" font-size="12" fill="#89b4fa">📄 Load Dataset</text>
+          <line x1="150" y1="96" x2="150" y2="110" stroke="#4285F4" stroke-width="1.5" marker-end="url(#fa)"/>
+
+          <rect x="80" y="110" width="140" height="34" rx="8" fill="#1a1a26" stroke="#34A853" stroke-width="1.5"/>
+          <text x="150" y="131" text-anchor="middle" font-size="12" fill="#a6e3a1">🔧 Preprocess Text</text>
+          <line x1="150" y1="144" x2="150" y2="158" stroke="#4285F4" stroke-width="1.5" marker-end="url(#fa)"/>
+
+          <rect x="80" y="158" width="140" height="34" rx="8" fill="#1a1a26" stroke="#FBBC05" stroke-width="1.5"/>
+          <text x="150" y="179" text-anchor="middle" font-size="12" fill="#f9e2af">🔤 Tokenization</text>
+          <line x1="150" y1="192" x2="150" y2="206" stroke="#4285F4" stroke-width="1.5" marker-end="url(#fa)"/>
+
+          <rect x="70" y="206" width="160" height="34" rx="8" fill="#1a1a26" stroke="#EA4335" stroke-width="1.5"/>
+          <text x="150" y="227" text-anchor="middle" font-size="12" fill="#f38ba8">📊 Generate Sequences</text>
+          <line x1="150" y1="240" x2="150" y2="254" stroke="#4285F4" stroke-width="1.5" marker-end="url(#fa)"/>
+
+          <rect x="90" y="254" width="120" height="34" rx="8" fill="#1a1a26" stroke="#cba6f7" stroke-width="1.5"/>
+          <text x="150" y="275" text-anchor="middle" font-size="12" fill="#cba6f7">📐 Padding</text>
+          <line x1="150" y1="288" x2="150" y2="302" stroke="#4285F4" stroke-width="1.5" marker-end="url(#fa)"/>
+
+          <rect x="80" y="302" width="140" height="34" rx="8" fill="rgba(66,133,244,.15)" stroke="#4285F4" stroke-width="2"/>
+          <text x="150" y="323" text-anchor="middle" font-size="13" fill="#89b4fa" font-weight="700">🧠 Train RNN</text>
+          <line x1="150" y1="336" x2="150" y2="350" stroke="#4285F4" stroke-width="1.5" marker-end="url(#fa)"/>
+
+          <rect x="80" y="350" width="140" height="34" rx="8" fill="#1a1a26" stroke="#34A853" stroke-width="1.5"/>
+          <text x="150" y="371" text-anchor="middle" font-size="12" fill="#a6e3a1">💾 Save Model</text>
+          <line x1="150" y1="384" x2="150" y2="398" stroke="#4285F4" stroke-width="1.5" marker-end="url(#fa)"/>
+
+          <rect x="80" y="398" width="140" height="34" rx="8" fill="#1a1a26" stroke="#FBBC05" stroke-width="1.5"/>
+          <text x="150" y="419" text-anchor="middle" font-size="12" fill="#f9e2af">⌨️ User Input</text>
+          <line x1="150" y1="432" x2="150" y2="446" stroke="#4285F4" stroke-width="1.5" marker-end="url(#fa)"/>
+
+          <rect x="80" y="446" width="140" height="34" rx="8" fill="#1a1a26" stroke="#EA4335" stroke-width="1.5"/>
+          <text x="150" y="467" text-anchor="middle" font-size="12" fill="#f38ba8">🔮 Predict Word</text>
+          <line x1="150" y1="480" x2="150" y2="494" stroke="#4285F4" stroke-width="1.5" marker-end="url(#fa)"/>
+
+          <rect x="80" y="494" width="140" height="34" rx="8" fill="rgba(52,168,83,.15)" stroke="#34A853" stroke-width="2"/>
+          <text x="150" y="515" text-anchor="middle" font-size="13" fill="#a6e3a1" font-weight="700">✅ Display Result</text>
+          <line x1="150" y1="528" x2="150" y2="542" stroke="#4285F4" stroke-width="1.5" marker-end="url(#fa)"/>
+        </g>
+        <!-- END -->
+        <ellipse cx="150" cy="562" rx="60" ry="20" fill="rgba(234,67,53,.2)" stroke="#EA4335" stroke-width="1.5"/>
+        <text x="150" y="567" text-anchor="middle" font-size="13" fill="#f38ba8" font-weight="700">END</text>
+      </svg>
+    </div>
+  </div>
+
+  <!-- 10. REQUIREMENTS -->
+  <div class="section">
+    <div class="section-head"><div class="sec-num">10</div><div class="sec-title">Software &amp; Hardware Requirements</div></div>
+    <table class="req-table">
+      <tr><th colspan="2">Software Requirements</th></tr>
+      <tr><td>Language</td><td>Python 3.8+</td></tr>
+      <tr><td>IDE</td><td>Jupyter Notebook / VS Code / Google Colab</td></tr>
+      <tr><td>Deep Learning</td><td>TensorFlow 2.x / Keras</td></tr>
+      <tr><td>Data Processing</td><td>NumPy, Pandas</td></tr>
+      <tr><td>NLP</td><td>NLTK (optional)</td></tr>
+      <tr><td>Visualization</td><td>Matplotlib</td></tr>
+      <tr><th colspan="2" style="margin-top:8px">Hardware Requirements</th></tr>
+      <tr><td>RAM</td><td>Minimum 4GB (8GB recommended)</td></tr>
+      <tr><td>Processor</td><td>Intel i3 or above / Any modern CPU</td></tr>
+      <tr><td>Storage</td><td>500MB free space</td></tr>
+      <tr><td>GPU</td><td>Optional (speeds up training)</td></tr>
+    </table>
+  </div>
+
+  <!-- 11. EXPECTED OUTPUT -->
+  <div class="section">
+    <div class="section-head"><div class="sec-num">11</div><div class="sec-title">Expected Output</div></div>
+    <div class="code-block">
+      <div class="cb-label">SAMPLE OUTPUT</div>
+<span class="cm">Enter text: </span><span class="st">I love</span>
+<span class="kw">Predicted next word: </span><span class="nm">machine</span>
+
+<span class="cm">Enter text: </span><span class="st">machine learning</span>
+<span class="kw">Predicted next word: </span><span class="nm">is</span>
+
+<span class="cm">Enter text: </span><span class="st">deep learning is</span>
+<span class="kw">Predicted next word: </span><span class="nm">amazing</span>
+
+<span class="cm">Enter text: </span><span class="st">artificial intelligence</span>
+<span class="kw">Predicted next word: </span><span class="nm">changes</span>
+    </div>
+  </div>
+
+  <!-- 12. APPLICATIONS -->
+  <div class="section">
+    <div class="section-head"><div class="sec-num">12</div><div class="sec-title">Real-Life Applications</div></div>
+    <div class="tag-row">
+      <span class="tag tag-b">🔍 Google Search Autocomplete</span>
+      <span class="tag tag-g">📱 Mobile Keyboard Suggestions</span>
+      <span class="tag tag-y">🤖 Chatbots</span>
+      <span class="tag tag-r">🎥 YouTube Search Suggestions</span>
+      <span class="tag tag-b">📧 Email Smart Compose</span>
+      <span class="tag tag-g">🗣️ Speech Recognition</span>
+      <span class="tag tag-y">📰 Text Generation (GPT)</span>
+      <span class="tag tag-r">💹 Stock Market Prediction</span>
+      <span class="tag tag-b">🌤️ Weather Forecasting</span>
+      <span class="tag tag-g">🏥 Healthcare Text Analysis</span>
+    </div>
+  </div>
+
+  <!-- 13. FUTURE ENHANCEMENTS -->
+  <div class="section">
+    <div class="section-head"><div class="sec-num">13</div><div class="sec-title">Future Enhancements</div></div>
+    <div class="info-box">
+      <ul>
+        <li>Replace SimpleRNN with <strong>LSTM</strong> (Long Short-Term Memory) to fix vanishing gradient</li>
+        <li>Replace LSTM with <strong>GRU</strong> (Gated Recurrent Unit) for faster training</li>
+        <li>Replace with <strong>Transformer architecture</strong> (like GPT) for state-of-the-art results</li>
+        <li>Add <strong>multi-language prediction</strong> support (Telugu, Hindi, English)</li>
+        <li>Deploy as a <strong>web application</strong> using Flask or FastAPI</li>
+        <li>Train on <strong>larger datasets</strong> (Wikipedia, Common Crawl) for better accuracy</li>
+        <li>Add <strong>voice input</strong> capability for real-time speech-based prediction</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- 14. ROADMAP -->
+  <div class="section">
+    <div class="section-head"><div class="sec-num">14</div><div class="sec-title">Implementation Roadmap (7-Day Plan)</div></div>
+    <div class="roadmap">
+      <div class="roadmap-day"><div class="rd-circle">1</div><div class="rd-body"><div class="rd-label">Day 1 — Paper Design</div><div class="rd-tasks">Write mini-project report · Draw architecture diagram · Draw flowchart on paper</div></div></div>
+      <div class="roadmap-day"><div class="rd-circle">2</div><div class="rd-body"><div class="rd-label">Day 2 — Learn Tokenization & Padding</div><div class="rd-tasks">Understand Tokenizer class · Practice pad_sequences · Word-to-index mapping</div></div></div>
+      <div class="roadmap-day"><div class="rd-circle">3</div><div class="rd-body"><div class="rd-label">Day 3 — Create Dataset & Preprocess</div><div class="rd-tasks">Collect 50–100 training sentences · Preprocess text · Generate n-gram sequences</div></div></div>
+      <div class="roadmap-day"><div class="rd-circle">4</div><div class="rd-body"><div class="rd-label">Day 4 — Build RNN Model</div><div class="rd-tasks">Embedding layer → SimpleRNN → Dense(Softmax) · Compile with Adam optimizer</div></div></div>
+      <div class="roadmap-day"><div class="rd-circle">5</div><div class="rd-body"><div class="rd-label">Day 5 — Train Model</div><div class="rd-tasks">Run 100 epochs · Plot accuracy/loss graphs · Save model as .h5 file</div></div></div>
+      <div class="roadmap-day"><div class="rd-circle">6</div><div class="rd-body"><div class="rd-label">Day 6 — Test Predictions</div><div class="rd-tasks">Test with multiple inputs · Evaluate accuracy · Fix issues if any</div></div></div>
+      <div class="roadmap-day"><div class="rd-circle">7</div><div class="rd-body"><div class="rd-label">Day 7 — Final Report & PPT</div><div class="rd-tasks">Write final report · Create presentation slides · Prepare to explain to mentor</div></div></div>
+    </div>
+  </div>
+
+</div>
+</div>
+
+<!-- ══════════════════════════════════════════
+     PAGE 3 — FULL PYTHON CODE
+══════════════════════════════════════════ -->
+<div class="page" id="page-code">
+<div class="code-page">
+  <div style="margin-bottom:28px;">
+    <h2 style="font-size:26px;font-weight:800;margin-bottom:6px;">💻 Complete Python Implementation</h2>
+    <p style="color:var(--sub);font-size:14px;">Full working code — copy section by section into Jupyter Notebook / Google Colab</p>
+  </div>
+
+  <div class="code-section">
+    <div class="code-sec-title">Step 1 — Install & Import Libraries</div>
+    <div class="fullcode" style="position:relative">
+      <button class="copy-btn" onclick="copyCode(this)">Copy</button>
+<span class="cm"># Install if not already installed</span>
+<span class="cm"># !pip install tensorflow numpy pandas matplotlib</span>
+
+<span class="kw">import</span> numpy <span class="kw">as</span> np
+<span class="kw">import</span> pandas <span class="kw">as</span> pd
+<span class="kw">import</span> matplotlib.pyplot <span class="kw">as</span> plt
+
+<span class="kw">from</span> tensorflow.keras.preprocessing.text <span class="kw">import</span> Tokenizer
+<span class="kw">from</span> tensorflow.keras.preprocessing.sequence <span class="kw">import</span> pad_sequences
+<span class="kw">from</span> tensorflow.keras.utils <span class="kw">import</span> to_categorical
+<span class="kw">from</span> tensorflow.keras.models <span class="kw">import</span> Sequential
+<span class="kw">from</span> tensorflow.keras.layers <span class="kw">import</span> Embedding, SimpleRNN, Dense, LSTM
+<span class="kw">from</span> tensorflow.keras.callbacks <span class="kw">import</span> EarlyStopping
+
+<span class="kw">import</span> warnings
+warnings.filterwarnings(<span class="st">'ignore'</span>)
+<span class="st">print</span>(<span class="st">"✅ All libraries imported successfully!"</span>)
+    </div>
+  </div>
+
+  <div class="code-section">
+    <div class="code-sec-title">Step 2 — Prepare Dataset</div>
+    <div class="fullcode" style="position:relative">
+      <button class="copy-btn" onclick="copyCode(this)">Copy</button>
+<span class="cm"># ── Training Corpus ──────────────────────────────────────</span>
+corpus = [
+    <span class="st">"I love machine learning"</span>,
+    <span class="st">"machine learning is powerful"</span>,
+    <span class="st">"deep learning is amazing"</span>,
+    <span class="st">"artificial intelligence changes the world"</span>,
+    <span class="st">"recurrent neural networks process sequences"</span>,
+    <span class="st">"python is the best programming language"</span>,
+    <span class="st">"neural networks learn from data"</span>,
+    <span class="st">"data science is the future"</span>,
+    <span class="st">"machine learning algorithms are powerful"</span>,
+    <span class="st">"deep learning uses neural networks"</span>,
+    <span class="st">"natural language processing is fascinating"</span>,
+    <span class="st">"recurrent neural networks remember previous inputs"</span>,
+    <span class="st">"I love studying artificial intelligence"</span>,
+    <span class="st">"python programming is easy to learn"</span>,
+    <span class="st">"learning deep learning requires practice"</span>,
+    <span class="st">"artificial intelligence is the future of technology"</span>,
+    <span class="st">"machine learning models improve with data"</span>,
+    <span class="st">"neural networks are inspired by the human brain"</span>,
+]
+
+<span class="st">print</span>(<span class="st">f"Total sentences: {len(corpus)}"</span>)
+<span class="st">print</span>(<span class="st">"Sample:"</span>, corpus[<span class="nm">0</span>])
+    </div>
+  </div>
+
+  <div class="code-section">
+    <div class="code-sec-title">Step 3 — Tokenization</div>
+    <div class="fullcode" style="position:relative">
+      <button class="copy-btn" onclick="copyCode(this)">Copy</button>
+<span class="cm"># ── Tokenize the corpus ──────────────────────────────────</span>
+tokenizer = Tokenizer()
+tokenizer.fit_on_texts(corpus)
+
+word_index  = tokenizer.word_index   <span class="cm"># word → number mapping</span>
+index_word  = tokenizer.index_word   <span class="cm"># number → word mapping</span>
+vocab_size  = len(word_index) + <span class="nm">1</span>    <span class="cm"># +1 for padding token (0)</span>
+
+<span class="st">print</span>(<span class="st">f"Vocabulary size : {vocab_size}"</span>)
+<span class="st">print</span>(<span class="st">f"Word → Index    : {dict(list(word_index.items())[:8])}"</span>)
+    </div>
+  </div>
+
+  <div class="code-section">
+    <div class="code-sec-title">Step 4 — Generate N-gram Sequences</div>
+    <div class="fullcode" style="position:relative">
+      <button class="copy-btn" onclick="copyCode(this)">Copy</button>
+<span class="cm"># ── Create input sequences ───────────────────────────────</span>
+<span class="cm"># For "I love machine learning":</span>
+<span class="cm">#   [1]       → 2  (I → love)</span>
+<span class="cm">#   [1, 2]    → 3  (I love → machine)</span>
+<span class="cm">#   [1, 2, 3] → 4  (I love machine → learning)</span>
+
+sequences = []
+
+<span class="kw">for</span> sentence <span class="kw">in</span> corpus:
+    token_list = tokenizer.texts_to_sequences([sentence])[<span class="nm">0</span>]
+    <span class="kw">for</span> i <span class="kw">in</span> range(<span class="nm">1</span>, len(token_list)):
+        n_gram = token_list[:i+<span class="nm">1</span>]       <span class="cm"># prefix + next word</span>
+        sequences.append(n_gram)
+
+<span class="st">print</span>(<span class="st">f"Total sequences : {len(sequences)}"</span>)
+<span class="st">print</span>(<span class="st">f"Sample sequence : {sequences[:3]}"</span>)
+    </div>
+  </div>
+
+  <div class="code-section">
+    <div class="code-sec-title">Step 5 — Padding & Label Splitting</div>
+    <div class="fullcode" style="position:relative">
+      <button class="copy-btn" onclick="copyCode(this)">Copy</button>
+<span class="cm"># ── Find maximum sequence length ─────────────────────────</span>
+max_len = max(len(seq) <span class="kw">for</span> seq <span class="kw">in</span> sequences)
+
+<span class="cm"># ── Pad all sequences to same length ─────────────────────</span>
+padded = pad_sequences(sequences, maxlen=max_len, padding=<span class="st">'pre'</span>)
+
+<span class="cm"># ── Split into features (X) and labels (y) ───────────────</span>
+X = padded[:, :-<span class="nm">1</span>]           <span class="cm"># all columns except last</span>
+y = padded[:,  -<span class="nm">1</span>]           <span class="cm"># last column = next word to predict</span>
+
+<span class="cm"># ── One-hot encode labels ─────────────────────────────────</span>
+y = to_categorical(y, num_classes=vocab_size)
+
+<span class="st">print</span>(<span class="st">f"X shape : {X.shape}"</span>)
+<span class="st">print</span>(<span class="st">f"y shape : {y.shape}"</span>)
+<span class="st">print</span>(<span class="st">f"Max seq length: {max_len - 1}"</span>)
+    </div>
+  </div>
+
+  <div class="code-section">
+    <div class="code-sec-title">Step 6 — Build the RNN Model</div>
+    <div class="fullcode" style="position:relative">
+      <button class="copy-btn" onclick="copyCode(this)">Copy</button>
+<span class="cm"># ── RNN Architecture ─────────────────────────────────────</span>
+<span class="cm"># Embedding → SimpleRNN → Dense(Softmax)</span>
+
+model = Sequential([
+    <span class="cm"># Embedding layer: converts word indices to dense vectors</span>
+    Embedding(input_dim=vocab_size, output_dim=<span class="nm">64</span>, input_length=max_len-<span class="nm">1</span>),
+
+    <span class="cm"># SimpleRNN layer: recurrent hidden state memory</span>
+    SimpleRNN(<span class="nm">128</span>, activation=<span class="st">'tanh'</span>, return_sequences=<span class="kw">False</span>),
+
+    <span class="cm"># Dense output: probability over entire vocabulary</span>
+    Dense(vocab_size, activation=<span class="st">'softmax'</span>)
+])
+
+<span class="cm"># Compile model</span>
+model.compile(
+    loss=<span class="st">'categorical_crossentropy'</span>,
+    optimizer=<span class="st">'adam'</span>,
+    metrics=[<span class="st">'accuracy'</span>]
+)
+
+model.summary()
+    </div>
+  </div>
+
+  <div class="code-section">
+    <div class="code-sec-title">Step 7 — Train the Model</div>
+    <div class="fullcode" style="position:relative">
+      <button class="copy-btn" onclick="copyCode(this)">Copy</button>
+<span class="cm"># ── Training ─────────────────────────────────────────────</span>
+early_stop = EarlyStopping(
+    monitor=<span class="st">'loss'</span>, patience=<span class="nm">10</span>, restore_best_weights=<span class="kw">True</span>
+)
+
+history = model.fit(
+    X, y,
+    epochs=<span class="nm">200</span>,
+    batch_size=<span class="nm">32</span>,
+    verbose=<span class="nm">1</span>,
+    callbacks=[early_stop]
+)
+
+<span class="cm"># ── Plot Training Accuracy & Loss ────────────────────────</span>
+fig, (ax1, ax2) = plt.subplots(<span class="nm">1</span>, <span class="nm">2</span>, figsize=(<span class="nm">12</span>, <span class="nm">4</span>))
+
+ax1.plot(history.history[<span class="st">'accuracy'</span>], color=<span class="st">'#4285F4'</span>)
+ax1.set_title(<span class="st">'Model Accuracy'</span>); ax1.set_xlabel(<span class="st">'Epoch'</span>); ax1.set_ylabel(<span class="st">'Accuracy'</span>)
+
+ax2.plot(history.history[<span class="st">'loss'</span>], color=<span class="st">'#EA4335'</span>)
+ax2.set_title(<span class="st">'Model Loss'</span>); ax2.set_xlabel(<span class="st">'Epoch'</span>); ax2.set_ylabel(<span class="st">'Loss'</span>)
+
+plt.tight_layout(); plt.show()
+
+<span class="cm"># Save model</span>
+model.save(<span class="st">'rnn_next_word_model.h5'</span>)
+<span class="st">print</span>(<span class="st">"✅ Model saved as rnn_next_word_model.h5"</span>)
+    </div>
+  </div>
+
+  <div class="code-section">
+    <div class="code-sec-title">Step 8 — Predict Next Word (Function)</div>
+    <div class="fullcode" style="position:relative">
+      <button class="copy-btn" onclick="copyCode(this)">Copy</button>
+<span class="cm"># ── Prediction Function ───────────────────────────────────</span>
+<span class="kw">def</span> predict_next_word(model, tokenizer, text, max_seq_len, top_n=<span class="nm">5</span>):
+    <span class="st">"""
+    Predicts the top N most probable next words given an input text.
+    
+    Args:
+        model      : Trained RNN model
+        tokenizer  : Fitted Keras Tokenizer
+        text       : Input text string
+        max_seq_len: Maximum sequence length (max_len - 1)
+        top_n      : Number of top predictions to return
+    
+    Returns:
+        List of (word, probability) tuples
+    """</span>
+    <span class="cm"># Step 1: Tokenize input</span>
+    token_list = tokenizer.texts_to_sequences([text.lower()])[<span class="nm">0</span>]
+    
+    <span class="cm"># Step 2: Pad to max length</span>
+    token_list = pad_sequences([token_list], maxlen=max_seq_len, padding=<span class="st">'pre'</span>)
+    
+    <span class="cm"># Step 3: Get probability distribution over vocabulary</span>
+    probabilities = model.predict(token_list, verbose=<span class="nm">0</span>)[<span class="nm">0</span>]
+    
+    <span class="cm"># Step 4: Get top N word indices</span>
+    top_indices = np.argsort(probabilities)[-top_n:][::-<span class="nm">1</span>]
+    
+    <span class="cm"># Step 5: Map indices back to words</span>
+    predictions = []
+    <span class="kw">for</span> idx <span class="kw">in</span> top_indices:
+        word = tokenizer.index_word.get(idx, <span class="st">"&lt;unknown&gt;"</span>)
+        prob = probabilities[idx]
+        predictions.append((word, <span class="nm">round</span>(<span class="nm">float</span>(prob) * <span class="nm">100</span>, <span class="nm">2</span>)))
+    
+    <span class="kw">return</span> predictions
+
+
+<span class="cm"># ── Test Predictions ─────────────────────────────────────</span>
+test_inputs = [
+    <span class="st">"I love"</span>,
+    <span class="st">"machine learning"</span>,
+    <span class="st">"deep learning is"</span>,
+    <span class="st">"artificial intelligence"</span>,
+    <span class="st">"neural networks"</span>,
+]
+
+<span class="st">print</span>(<span class="st">"\n🧠 RNN Predictions\n"</span> + <span class="st">"="</span>*<span class="nm">40</span>)
+<span class="kw">for</span> text <span class="kw">in</span> test_inputs:
+    preds = predict_next_word(model, tokenizer, text, max_len-<span class="nm">1</span>, top_n=<span class="nm">3</span>)
+    <span class="st">print</span>(<span class="st">f"\nInput  : '{text}'"</span>)
+    <span class="kw">for</span> i, (word, prob) <span class="kw">in</span> enumerate(preds, <span class="nm">1</span>):
+        <span class="st">print</span>(<span class="st">f"  {i}. '{word}' ({prob}%)"</span>)
+    </div>
+  </div>
+
+  <div class="code-section">
+    <div class="code-sec-title">Step 9 — Interactive Predictor Loop</div>
+    <div class="fullcode" style="position:relative">
+      <button class="copy-btn" onclick="copyCode(this)">Copy</button>
+<span class="cm"># ── Interactive Next Word Predictor ──────────────────────</span>
+<span class="cm"># Run this cell in Jupyter Notebook for live predictions</span>
+
+<span class="st">print</span>(<span class="st">"🔮 RNN Next Word Predictor"</span>)
+<span class="st">print</span>(<span class="st">"Type 'quit' to exit\n"</span>)
+
+<span class="kw">while</span> <span class="kw">True</span>:
+    user_input = input(<span class="st">"Enter text: "</span>).strip()
+    
+    <span class="kw">if</span> user_input.lower() == <span class="st">'quit'</span>:
+        <span class="st">print</span>(<span class="st">"Goodbye! 👋"</span>)
+        <span class="kw">break</span>
+    
+    <span class="kw">if not</span> user_input:
+        <span class="st">print</span>(<span class="st">"Please enter some text."</span>)
+        <span class="kw">continue</span>
+    
+    predictions = predict_next_word(
+        model, tokenizer, user_input, max_len-<span class="nm">1</span>, top_n=<span class="nm">5</span>
+    )
+    
+    <span class="st">print</span>(<span class="st">f"\n📍 Input: '{user_input}'"</span>)
+    <span class="st">print</span>(<span class="st">"🎯 Top Predictions:"</span>)
+    <span class="kw">for</span> rank, (word, prob) <span class="kw">in</span> enumerate(predictions, <span class="nm">1</span>):
+        bar = <span class="st">"█"</span> * <span class="nm">int</span>(prob / <span class="nm">5</span>)
+        <span class="st">print</span>(<span class="st">f"  {rank}. {word:<15} {bar} {prob}%"</span>)
+    <span class="st">print</span>()
+    </div>
+  </div>
+
+  <div style="background:rgba(52,168,83,.08);border:1px solid rgba(52,168,83,.25);border-radius:14px;padding:20px 24px;margin-top:8px;">
+    <div style="font-size:16px;font-weight:700;margin-bottom:10px;color:#a6e3a1;">📌 How to Run This Project</div>
+    <ol style="font-size:13px;color:var(--sub);line-height:2;padding-left:20px;">
+      <li>Open <strong style="color:var(--text)">Google Colab</strong> (colab.research.google.com) — free, no install needed</li>
+      <li>Create a new notebook and copy each code section above into separate cells</li>
+      <li>Run cells one by one using <strong style="color:var(--text)">Shift + Enter</strong></li>
+      <li>After training completes, run the interactive predictor cell</li>
+      <li>Type any phrase and see RNN predictions instantly!</li>
+    </ol>
+  </div>
+</div>
+</div>
+
+<!-- ── FOOTER ── -->
+<footer>
+  Built by <strong>Kavya Kuddigana</strong> · B.Tech AIML · SRKR Engineering College · 2026
+  &nbsp;·&nbsp; Next Word Prediction Using RNN · Mini Project
+</footer>
+
+<script>
+// ══ PAGE SWITCHING ══════════════════════════════════════════
+function showPage(name){
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.nav-tab').forEach(t=>t.classList.remove('active'));
+  document.getElementById('page-'+name).classList.add('active');
+  const idx = ['predictor','report','code'].indexOf(name);
+  document.querySelectorAll('.nav-tab')[idx].classList.add('active');
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+
+// ══ SEARCH ENGINE LOGIC ════════════════════════════════════
+const inp     = document.getElementById('mainInput');
+const drop    = document.getElementById('dropdown');
+const dropIn  = document.getElementById('dropInner');
+const rBar    = document.getElementById('rBar');
+const sClear  = document.getElementById('sClear');
+const rcCard  = document.getElementById('resultCard');
+const histL   = document.getElementById('histList');
+
+let debounce=null, loading=false, history=[];
+
+const quick = {
+  'machine':['machine learning is powerful','machine learning algorithms','machine learning tutorial','machine learning projects for beginners','machine learning vs deep learning'],
+  'deep':['deep learning tutorial','deep learning with python','deep learning vs machine learning','deep learning projects','deep learning explained simply'],
+  'how to':['how to learn machine learning','how to become a data scientist','how to code in python','how to build a neural network','how to use tensorflow'],
+  'what is':['what is machine learning','what is deep learning','what is rnn','what is artificial intelligence','what is data science'],
+  'python':['python for machine learning','python tutorial for beginners','python data science','python neural network','python tensorflow keras'],
+  'neural':['neural network tutorial','neural network explained','neural networks deep learning','neural networks in python'],
+  'artificial':['artificial intelligence course','artificial intelligence projects','artificial intelligence future','artificial intelligence vs machine learning'],
+  'recurrent':['recurrent neural network explained','recurrent neural network python','recurrent neural network vs lstm'],
+  'learn':['learn python fast','learn deep learning','learn machine learning free','learn data science roadmap'],
+};
+
+inp.addEventListener('input',()=>{
+  const v=inp.value.trim();
+  sClear.style.display=v?'block':'none';
+  if(!v){hideDrop();hideCard();return;}
+  showInstant(v);
+  clearTimeout(debounce);
+  debounce=setTimeout(()=>{if(v.length>=3)fetchAI(v);},700);
+});
+
+document.addEventListener('click',e=>{
+  if(!e.target.closest('.search-wrap'))hideDrop();
+});
+inp.addEventListener('focus',()=>{if(inp.value.trim())showInstant(inp.value.trim());});
+inp.addEventListener('keydown',e=>{
+  if(e.key==='Enter')doSearch();
+  if(e.key==='Escape'){hideDrop();inp.blur();}
+});
+
+function showInstant(q){
+  const lo=q.toLowerCase();
+  let hits=[];
+  for(const[k,v] of Object.entries(quick)){
+    if(lo.includes(k)||k.includes(lo)){
+      hits=v.filter(s=>s.includes(lo)).slice(0,6);
+      if(!hits.length) hits=v.slice(0,6);
+      break;
+    }
+  }
+  if(!hits.length) hits=[q+' tutorial',q+' explained',q+' for beginners',q+' in python',q+' examples',q+' course'];
+  renderDrop(hits,q,false);
+}
+
+function renderDrop(suggs,q,isAI){
+  dropIn.innerHTML='';
+  const lbl=document.createElement('div');
+  lbl.className='drop-label';
+  lbl.innerHTML=`<span class="drop-dot"></span>${isAI?'🤖 AI Predictions':'🔍 Suggestions'}`;
+  dropIn.appendChild(lbl);
+  suggs.slice(0,8).forEach(s=>{
+    const it=document.createElement('div');
+    it.className='drop-item';
+    const lo=q.toLowerCase(),slo=s.toLowerCase();
+    let disp=s;
+    if(slo.startsWith(lo)){
+      disp=`<span class="typed">${s.slice(0,q.length)}</span><span class="predicted">${s.slice(q.length)}</span>`;
+    }
+    it.innerHTML=`<span class="drop-item-icon">🕐</span><span class="drop-item-text">${disp}</span><span class="drop-arrow">↗</span>`;
+    it.onclick=()=>pick(s);
+    dropIn.appendChild(it);
+  });
+  showDrop();
+}
+
+async function fetchAI(q){
+  if(loading)return;
+  loading=true;
+  dropIn.innerHTML=`<div class="thinking"><span style="font-size:13px;margin-right:8px">🧠 RNN processing sequence</span><div class="t-dot"></div><div class="t-dot"></div><div class="t-dot"></div></div>`;
+  showDrop(); rBar.style.display='block';
+  try{
+    const r=await fetch("https://api.anthropic.com/v1/messages",{
+      method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({
+        model:"claude-sonnet-4-20250514",max_tokens:800,
+        messages:[{role:"user",content:`Simulate an RNN next-word predictor like Google Search autocomplete.
+User typed: "${q}"
+Return ONLY valid JSON (no markdown):
+{"suggestions":["8 realistic search completions"],"top_words":["8 single predicted next words"],"explanation":"One sentence: what sequential context did the RNN capture?"}`}]
+      })
+    });
+    const d=await r.json();
+    const txt=d.content.map(i=>i.text||'').join('').replace(/```json|```/g,'').trim();
+    const p=JSON.parse(txt);
+    renderDrop(p.suggestions,q,true);
+    showCard(q,p.top_words,p.explanation);
+    addHistory(q,p.top_words.slice(0,3));
+  }catch(e){
+    showInstant(q);
+  }finally{loading=false;rBar.style.display='none';}
+}
+
+function showCard(q,words,expl){
+  document.getElementById('rcQuery').textContent=`"${q}"`;
+  document.getElementById('rcWords').innerHTML=words.map(w=>`<span class="rc-word" onclick="setQ('${q} ${w}')">${w}</span>`).join('');
+  document.getElementById('rcExplain').innerHTML=`<strong>🧠 RNN context analysis:</strong> ${expl}`;
+  rcCard.style.display='block';
+}
+function hideCard(){rcCard.style.display='none';}
+
+function addHistory(q,words){
+  if(!history.length) histL.innerHTML='';
+  const t=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+  history.unshift({q,words,t});
+  const el=document.createElement('div');
+  el.className='hist-item';
+  el.onclick=()=>setQ(q);
+  el.innerHTML=`<span>🔍</span><span class="hist-q">${q}</span><span class="hist-pred">→ ${words.join(', ')}</span><span class="hist-time">${t}</span>`;
+  histL.insertBefore(el,histL.firstChild);
+}
+
+function showDrop(){drop.classList.add('show');}
+function hideDrop(){drop.classList.remove('show');}
+function clearAll(){inp.value='';sClear.style.display='none';hideDrop();hideCard();inp.focus();}
+function pick(s){inp.value=s;sClear.style.display='block';hideDrop();fetchAI(s);}
+function setQ(s){inp.value=s;sClear.style.display='block';showInstant(s);fetchAI(s);window.scrollTo({top:0,behavior:'smooth'});}
+function doSearch(){const v=inp.value.trim();if(v)fetchAI(v);}
+function luckySearch(){const a=['machine learning is','deep learning','how to learn python','artificial intelligence','neural network explained','recurrent neural'];setQ(a[Math.floor(Math.random()*a.length)]);}
+
+// ══ COPY CODE ══════════════════════════════════════════════
+function copyCode(btn){
+  const block=btn.parentElement;
+  const text=block.innerText.replace('Copy\n','').replace('Copy','');
+  navigator.clipboard.writeText(text).then(()=>{
+    btn.textContent='Copied!';
+    setTimeout(()=>btn.textContent='Copy',2000);
+  });
+}
+</script>
+</body>
+</html>
